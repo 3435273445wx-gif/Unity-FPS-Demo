@@ -2,6 +2,16 @@
 
 基于 **Unity 2022.3.62f3c1**（Built-in Render Pipeline）开发的第一人称射击（FPS）练习 Demo，聚焦角色物理移动、武器射击手感、开镜对齐、对象池性能优化与动态 HUD 实现。
 
+<!-- SCREENSHOTS_START -->
+## 实机画面预览
+
+### 腰射与动态准星 HUD
+![腰射与动态准星](docs/preview_hipfire.jpg)
+
+### 开镜瞄准（ADS）
+![开镜瞄准](docs/preview_ads.jpg)
+<!-- SCREENSHOTS_END -->
+
 ## 核心功能与优化亮点
 
 - **角色控制与物理手感（`Assets/脚本/PlayerControl.cs`）**

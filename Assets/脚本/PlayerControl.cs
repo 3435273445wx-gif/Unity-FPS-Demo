@@ -95,6 +95,7 @@ public class PlayerControl : MonoBehaviour
     private bool isRunning;
     private float aimValue;
     private float xRotation;
+    private float yRotation;
     private float currentMoveAmount;
     private bool justRelockedThisFrame;
 
@@ -141,6 +142,13 @@ public class PlayerControl : MonoBehaviour
         cam = GetComponentInChildren<Camera>();
         if (cam == null) cam = Camera.main;
         weapon = GetComponent<Weapon>();
+
+        // 确保场景中至少有一个 AudioListener，避免音效无声且 Console 刷屏警告
+        if (FindObjectOfType<AudioListener>() == null)
+        {
+            GameObject listenerHost = cam != null ? cam.gameObject : gameObject;
+            listenerHost.AddComponent<AudioListener>();
+        }
 
         // 防止玩家刚体在碰撞或旋转时倾倒，并开启插值保证高帧率下画面顺滑
         if (rb != null)
@@ -315,37 +323,34 @@ public class PlayerControl : MonoBehaviour
         if (Cursor.lockState == CursorLockMode.Locked)
         {
             float sensMultiplier = Mathf.Lerp(1f, aimSensitivityRate, aimValue);
-            mouseX = Input.GetAxis("Mouse X") * xScensitivity * sensMultiplier;
-            mouseY = Input.GetAxis("Mouse Y") * yScensitivity * sensMultiplier;
+            mouseX = Input.GetAxisRaw("Mouse X") * xScensitivity * sensMultiplier;
+            mouseY = Input.GetAxisRaw("Mouse Y") * yScensitivity * sensMultiplier;
 
             xRotation -= mouseY;
             xRotation = Mathf.Clamp(xRotation, -maxPitchAngle, maxPitchAngle);
         }
 
-        // 左右旋转（叠加水平后坐力）
-        float totalYaw = mouseX + recoilYawDelta;
-        if (Mathf.Abs(totalYaw) > 0.0001f)
-        {
-            transform.Rotate(Vector3.up * totalYaw, Space.Self);
-        }
+        // 水平旋转累加到 yRotation（不再直接旋转带 Rigidbody 插值的根节点，彻底消除 50Hz 物理插值导致的视角拉扯卡顿）
+        yRotation += mouseX + recoilYawDelta;
 
         // 上下俯仰（叠加垂直后坐力，限制在安全角度内）
         float finalPitch = Mathf.Clamp(xRotation - currentRecoil.x, -maxPitchAngle, maxPitchAngle);
+        Quaternion headRot = Quaternion.Euler(0f, yRotation, 0f) * Quaternion.Euler(finalPitch, 0f, 0f);
         if (ani != null)
         {
-            ani.transform.localRotation = Quaternion.Euler(finalPitch, 0f, 0f);
+            ani.transform.localRotation = headRot;
         }
         else if (cam != null)
         {
-            cam.transform.localRotation = Quaternion.Euler(finalPitch, 0f, 0f);
+            cam.transform.localRotation = headRot;
         }
 
         // 计算轻微的武器鼠标随动偏移
         if (enableWeaponSway && Cursor.lockState == CursorLockMode.Locked)
         {
             float swayScale = Mathf.Lerp(1f, aimSwayMultiplier, aimValue);
-            float sx = Mathf.Clamp(-Input.GetAxis("Mouse X") * swayAmount * swayScale, -swayMaxAmount, swayMaxAmount);
-            float sy = Mathf.Clamp(-Input.GetAxis("Mouse Y") * swayAmount * swayScale, -swayMaxAmount, swayMaxAmount);
+            float sx = Mathf.Clamp(-Input.GetAxisRaw("Mouse X") * swayAmount * swayScale, -swayMaxAmount, swayMaxAmount);
+            float sy = Mathf.Clamp(-Input.GetAxisRaw("Mouse Y") * swayAmount * swayScale, -swayMaxAmount, swayMaxAmount);
             Vector3 targetSway = new Vector3(sx, sy, 0f);
             currentSwayOffset = Vector3.Lerp(currentSwayOffset, targetSway, swaySmooth * Time.deltaTime);
         }
@@ -438,7 +443,11 @@ public class PlayerControl : MonoBehaviour
         float targetSpeed = wantRun ? runSpeed : speed;
         if (isAiming) targetSpeed *= aimSpeedRate;
 
-        Vector3 desiredDir = transform.right * moveInput.x + transform.forward * moveInput.y;
+        // 按视角当前的水平朝向计算前后左右移动方向
+        Quaternion moveYawRot = transform.rotation * Quaternion.Euler(0f, yRotation, 0f);
+        Vector3 moveForward = moveYawRot * Vector3.forward;
+        Vector3 moveRight = moveYawRot * Vector3.right;
+        Vector3 desiredDir = moveRight * moveInput.x + moveForward * moveInput.y;
         if (desiredDir.sqrMagnitude > 1f) desiredDir.Normalize();
 
         Vector3 targetHorizontalVel = desiredDir * targetSpeed;
